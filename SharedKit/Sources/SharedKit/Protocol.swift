@@ -12,7 +12,9 @@ public enum PowerAction: String, Codable, CaseIterable, Sendable { case sleep, r
 public enum MediaKey: String, Codable, Sendable { case volumeUp, volumeDown, mute, playPause, next, previous, brightnessUp, brightnessDown }
 public enum MouseButton: String, Codable, Sendable { case left, right }
 public enum AppAction: String, Codable, Sendable { case launch, quit, forceQuit, hide, activate }
-public enum PointerPhase: String, Codable, Sendable { case move, down, drag, up, click, rightClick }
+/// `grab`: a one-finger drag started here. The Mac decides: over a tab, title bar, slider or icon it presses and
+/// the following smoothScroll deltas drag it, like a touch screen; anywhere else they scroll.
+public enum PointerPhase: String, Codable, Sendable { case move, down, drag, up, click, rightClick, grab }
 /// Trackpad-style scrolling, so Mac apps scroll smoothly, bounce at the edges and glide after a flick.
 public enum ScrollPhase: String, Codable, Sendable { case began, changed, ended, momentum, momentumEnded }
 

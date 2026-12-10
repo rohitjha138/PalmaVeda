@@ -235,7 +235,8 @@ final class MacScreenSurface: UIView, UIPencilInteractionDelegate, UIGestureReco
         pointer(.rightClick, recognizer.location(in: self))
     }
 
-    /// One or two fingers scroll the Mac, like scrolling on the iPad. Zoomed in, two fingers move the picture.
+    /// One finger drags tabs, windows and sliders, and scrolls everything else; two fingers always scroll.
+    /// Zoomed in, two fingers move the picture.
     @objc private func scrolled(_ recognizer: UIPanGestureRecognizer) {
         if zoom > 1.01 && recognizer.numberOfTouches >= 2 {
             let moved = recognizer.translation(in: superview)
@@ -249,7 +250,9 @@ final class MacScreenSurface: UIView, UIPencilInteractionDelegate, UIGestureReco
         lastScroll = moved
         switch recognizer.state {
         case .began:
-            pointer(.move, recognizer.location(in: self))  // scroll whatever is under the finger
+            // Where the finger first touched: one finger grabs a tab, window or slider there, else scrolls it.
+            let start = CGPoint(x: recognizer.location(in: self).x - moved.x, y: recognizer.location(in: self).y - moved.y)
+            pointer(recognizer.numberOfTouches == 1 ? .grab : .move, start)
             send(.smoothScroll(dx: dx, dy: dy, phase: .began))
         case .changed:
             send(.smoothScroll(dx: dx, dy: dy, phase: .changed))

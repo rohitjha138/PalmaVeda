@@ -11,7 +11,8 @@ No accounts, no cloud, no analytics. Your devices only talk to each other. Made 
 - **Sharp live screen:** your Mac at its native resolution (up to 4K), hardware HEVC video at 30 fps.
 - **Touch it like an iPad:**
   - Tap to click.
-  - Drag to scroll, with glide.
+  - Drag a tab, a window's title bar, a slider or a Dock icon to move it, like a touch screen.
+  - Drag anywhere else to scroll, with glide. Two fingers always scroll.
   - Touch and hold, then drag, to select or move things.
   - Two-finger tap to right-click.
   - Pinch to zoom the picture.

@@ -11,6 +11,9 @@ final class MacCommandExecutor {
     private var lastTicks: (busy: UInt64, total: UInt64)?
     private var lastClick: (time: Date, point: CGPoint, count: Int64)?
     private var scrollRemainder = CGPoint.zero
+    private var dragging: CGPoint?        // a one-finger drag that grabbed something; nil while scrolling
+    private var dragGesture = false       // ignore the glide that follows a drag
+    private var accessibleApps = Set<pid_t>()
 
     func run(_ command: Command) -> Reply {
         switch command {
@@ -188,6 +191,16 @@ final class MacCommandExecutor {
     /// Moves the content the way the finger moved. Plain pixel wheel events: most Mac apps ignore synthetic
     /// trackpad-phase events (tested in TextEdit), and macOS flips these by the user's natural-scrolling setting.
     private func smoothScroll(_ dx: Double, _ dy: Double, _ phase: ScrollPhase) {
+        if dragGesture {
+            guard var at = dragging else { return }
+            let bounds = CGDisplayBounds(CGMainDisplayID())
+            at = CGPoint(x: min(max(at.x + dx, bounds.minX), bounds.maxX - 1), y: min(max(at.y + dy, bounds.minY), bounds.maxY - 1))
+            let ended = phase == .ended
+            CGEvent(mouseEventSource: nil, mouseType: ended ? .leftMouseUp : .leftMouseDragged, mouseCursorPosition: at, mouseButton: .left)?
+                .post(tap: .cghidEventTap)
+            dragging = ended ? nil : at
+            return
+        }
         let natural = UserDefaults.standard.object(forKey: "com.apple.swipescrolldirection") as? Bool ?? true
         let sign: Double = natural ? -1 : 1
         scrollRemainder.x += dx * sign
@@ -223,6 +236,45 @@ final class MacCommandExecutor {
         }
     }
 
+    /// What a finger can pick up on a touch screen: tabs, title bars and toolbars (moves the window), sliders,
+    /// scroll bars, split-view dividers, Dock items and desktop icons. Everything else scrolls.
+    private func canDrag(at point: CGPoint) -> Bool {
+        var hit: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit) == .success,
+              var element = hit else { return false }
+        var pid: pid_t = 0
+        AXUIElementGetPid(element, &pid)
+        if accessibleApps.insert(pid).inserted {  // Chrome and Electron apps only expose their tabs once asked
+            AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        }
+        func value<T>(_ element: AXUIElement, _ name: String) -> T? {
+            var result: CFTypeRef?
+            return AXUIElementCopyAttributeValue(element, name as CFString, &result) == .success ? result as? T : nil
+        }
+        let window: AXUIElement? = value(element, kAXWindowAttribute)
+        if let window {
+            // The top strip of a window is its title bar / tab strip: dragging there moves tabs or the window.
+            if let position: AXValue = value(window, kAXPositionAttribute) {
+                var origin = CGPoint.zero
+                AXValueGetValue(position, .cgPoint, &origin)
+                if point.y - origin.y < 40 { return true }
+            }
+        } else if NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.apple.finder" {
+            return true  // the desktop: icons and selection rectangles, nothing to scroll
+        }
+        let grabbable: Set<String> = ["AXSlider", "AXScrollBar", "AXValueIndicator", "AXSplitter", "AXDockItem", "AXToolbar"]
+        for _ in 0..<4 {
+            let role: String? = value(element, kAXRoleAttribute)
+            let subrole: String? = value(element, kAXSubroleAttribute)
+            if let role, grabbable.contains(role) { return true }
+            if subrole == "AXTabButton" { return true }
+            guard let parent: AXUIElement = value(element, kAXParentAttribute) else { return false }
+            if role == "AXRadioButton", (value(parent, kAXRoleAttribute) as String?) == "AXTabGroup" { return true }
+            element = parent
+        }
+        return false
+    }
+
     private func pointer(_ phase: PointerPhase, _ x: Double, _ y: Double, pressure: Double? = nil) {
         let bounds = CGDisplayBounds(CGMainDisplayID())
         let point = CGPoint(x: bounds.minX + min(max(x, 0), 1) * (bounds.width - 1),
@@ -246,7 +298,18 @@ final class MacCommandExecutor {
         }
         let held = lastClick?.count ?? 1
         switch phase {
-        case .move: post(.mouseMoved)
+        case .move:
+            dragGesture = false
+            post(.mouseMoved)
+        case .grab:
+            dragGesture = canDrag(at: point)
+            if dragGesture {
+                dragging = point
+                lastClick = nil
+                post(.leftMouseDown)
+            } else {
+                post(.mouseMoved)
+            }
         case .down: post(.leftMouseDown, clicks: nextClickCount())
         case .drag: post(.leftMouseDragged, clicks: held)
         case .up: post(.leftMouseUp, clicks: held)
