@@ -1,0 +1,302 @@
+import AppKit
+import CoreWLAN
+import Foundation
+import IOKit.ps
+import SharedKit
+
+/// Runs commands that already passed decryption and authentication. Typed commands only: no raw shell.
+final class MacCommandExecutor {
+    private var keepAwake: NSObjectProtocol?
+    private var lastTicks: (busy: UInt64, total: UInt64)?
+    private var lastClick: (time: Date, point: CGPoint, count: Int64)?
+    private var gliding = false  // a momentum scroll is under way
+
+    func run(_ command: Command) -> Reply {
+        switch command {
+        case .status:
+            return .status(status())
+        case .power(let action):
+            return power(action)
+        case .keepAwake(let on):
+            if on, keepAwake == nil {
+                keepAwake = ProcessInfo.processInfo.beginActivity(
+                    options: [.idleSystemSleepDisabled, .idleDisplaySleepDisabled], reason: "PalmaVeda keep awake")
+            } else if !on, let token = keepAwake {
+                ProcessInfo.processInfo.endActivity(token)
+                keepAwake = nil
+            }
+            return .status(status())
+        case .media(let key):
+            return needsAccessibility { postMediaKey(key) }
+        case .mouseMove(let dx, let dy):
+            return needsAccessibility {
+                let point = cursor()
+                let screen = NSScreen.screens.reduce(CGRect.null) { $0.union($1.frame) }
+                let target = CGPoint(x: min(max(point.x + dx, screen.minX), screen.maxX - 1),
+                                     y: min(max(point.y + dy, screen.minY), screen.maxY - 1))
+                CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: target, mouseButton: .left)?
+                    .post(tap: .cghidEventTap)
+            }
+        case .click(let button):
+            return needsAccessibility {
+                let (down, up, cg): (CGEventType, CGEventType, CGMouseButton) =
+                    button == .left ? (.leftMouseDown, .leftMouseUp, .left) : (.rightMouseDown, .rightMouseUp, .right)
+                for type in [down, up] {
+                    CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: cursor(), mouseButton: cg)?
+                        .post(tap: .cghidEventTap)
+                }
+            }
+        case .scroll(let dx, let dy):
+            return needsAccessibility {
+                CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0)?
+                    .post(tap: .cghidEventTap)
+            }
+        case .type(let text):
+            return needsAccessibility {
+                for chunk in Array(text.utf16).chunked(20) {  // CGEvent carries at most 20 UTF-16 units
+                    for down in [true, false] {
+                        let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down)
+                        event?.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: chunk)
+                        event?.post(tap: .cghidEventTap)
+                    }
+                }
+            }
+        case .key(let code, let modifiers):
+            return needsAccessibility {
+                var flags = CGEventFlags()
+                if modifiers.contains(.command) { flags.insert(.maskCommand) }
+                if modifiers.contains(.option) { flags.insert(.maskAlternate) }
+                if modifiers.contains(.control) { flags.insert(.maskControl) }
+                if modifiers.contains(.shift) { flags.insert(.maskShift) }
+                if modifiers.contains(.function) { flags.insert(.maskSecondaryFn) }
+                for down in [true, false] {
+                    let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)
+                    event?.flags = flags
+                    event?.post(tap: .cghidEventTap)
+                }
+            }
+        case .pointer(let phase, let x, let y):
+            return needsAccessibility { pointer(phase, x, y) }
+        case .pen(let phase, let x, let y, let pressure):
+            return needsAccessibility { pointer(phase, x, y, pressure: pressure) }
+        case .smoothScroll(let dx, let dy, let phase):
+            return needsAccessibility { smoothScroll(dx, dy, phase) }
+        case .screen, .frameAck, .keyframe:
+            return .ok  // handled by HostServer
+        case .listApps:
+            return .apps(apps())
+        case .app(let action, let bundleID):
+            return app(action, bundleID)
+        }
+    }
+
+    // MARK: Telemetry
+
+    private func status() -> MacStatus {
+        var battery: Int?
+        var charging = false
+        if let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+           let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] {
+            for source in list {
+                guard let d = IOPSGetPowerSourceDescription(info, source)?.takeUnretainedValue() as? [String: Any],
+                      let level = d[kIOPSCurrentCapacityKey] as? Int else { continue }
+                battery = level
+                charging = d[kIOPSPowerSourceStateKey] as? String == kIOPSACPowerValue
+            }
+        }
+        let thermal: String = switch ProcessInfo.processInfo.thermalState {
+        case .nominal: "nominal"
+        case .fair: "fair"
+        case .serious: "serious"
+        default: "critical"
+        }
+        return MacStatus(cpu: cpuLoad(), memory: memoryUsed(), battery: battery, charging: charging, thermal: thermal,
+                         ssid: CWWiFiClient.shared().interface()?.ssid(), keepingAwake: keepAwake != nil,
+                         locked: (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false,
+                         remoteHost: UserDefaults.standard.string(forKey: "remoteHost").flatMap { $0.isEmpty ? nil : $0 })
+    }
+
+    /// Load since the previous call; the first call reports load since boot.
+    private func cpuLoad() -> Double {
+        var info = host_cpu_load_info()
+        var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, $0, &count) }
+        }
+        guard result == KERN_SUCCESS else { return 0 }
+        let t = info.cpu_ticks
+        let busy = UInt64(t.0) + UInt64(t.1) + UInt64(t.3)  // user + system + nice
+        let total = busy + UInt64(t.2)                       // + idle
+        defer { lastTicks = (busy, total) }
+        guard let last = lastTicks, total > last.total, busy >= last.busy else { return total == 0 ? 0 : Double(busy) / Double(total) }
+        return Double(busy - last.busy) / Double(total - last.total)
+    }
+
+    private func memoryUsed() -> Double {
+        var stats = vm_statistics64()
+        var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &stats) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count) }
+        }
+        guard result == KERN_SUCCESS else { return 0 }
+        let used = UInt64(stats.active_count + stats.wire_count + stats.compressor_page_count) * UInt64(vm_kernel_page_size)
+        return Double(used) / Double(ProcessInfo.processInfo.physicalMemory)
+    }
+
+    // MARK: Power
+
+    private func power(_ action: PowerAction) -> Reply {
+        switch action {
+        case .sleep: return shell("/usr/bin/pmset", ["sleepnow"])
+        case .lock: return shell("/usr/bin/pmset", ["displaysleepnow"])  // locks when "require password" is immediate
+        case .restart: return appleScript("tell application \"System Events\" to restart")
+        case .shutdown: return appleScript("tell application \"System Events\" to shut down")
+        }
+    }
+
+    private func shell(_ path: String, _ args: [String]) -> Reply {
+        do {
+            try Process.run(URL(fileURLWithPath: path), arguments: args)
+            return .ok
+        } catch {
+            return .error(error.localizedDescription)
+        }
+    }
+
+    private func appleScript(_ source: String) -> Reply {
+        var error: NSDictionary?
+        NSAppleScript(source: source)?.executeAndReturnError(&error)
+        guard let error else { return .ok }
+        return .error(error[NSAppleScript.errorMessage] as? String ?? "AppleScript failed. Allow PalmaVeda under Automation.")
+    }
+
+    // MARK: Input
+
+    private func needsAccessibility(_ work: () -> Void) -> Reply {
+        guard AXIsProcessTrusted() else { return .error("Allow PalmaVeda in System Settings > Privacy & Security > Accessibility.") }
+        work()
+        return .ok
+    }
+
+    /// CGEvent's coordinate space: origin top-left of the main display.
+    private func cursor() -> CGPoint { CGEvent(source: nil)?.location ?? .zero }
+
+    /// Absolute pointer events for mirroring; x and y are 0...1 across the main display.
+    /// Scroll events shaped like a trackpad's: continuous, with gesture and momentum phases.
+    private func smoothScroll(_ dx: Double, _ dy: Double, _ phase: ScrollPhase) {
+        guard let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
+                                  wheel1: Int32(dy.rounded()), wheel2: Int32(dx.rounded()), wheel3: 0) else { return }
+        event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+        event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: dy)
+        event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: dx)
+        // CGScrollPhase: 1 began, 2 changed, 4 ended. CGMomentumScrollPhase: 1 begin, 2 continue, 3 end.
+        switch phase {
+        case .began: event.setIntegerValueField(.scrollWheelEventScrollPhase, value: 1)
+        case .changed: event.setIntegerValueField(.scrollWheelEventScrollPhase, value: 2)
+        case .ended: event.setIntegerValueField(.scrollWheelEventScrollPhase, value: 4)
+        case .momentum:
+            event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: gliding ? 2 : 1)
+            gliding = true
+        case .momentumEnded:
+            event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: 3)
+            gliding = false
+        }
+        event.post(tap: .cghidEventTap)
+    }
+
+    private func pointer(_ phase: PointerPhase, _ x: Double, _ y: Double, pressure: Double? = nil) {
+        let bounds = CGDisplayBounds(CGMainDisplayID())
+        let point = CGPoint(x: bounds.minX + min(max(x, 0), 1) * (bounds.width - 1),
+                            y: bounds.minY + min(max(y, 0), 1) * (bounds.height - 1))
+        func post(_ type: CGEventType, _ button: CGMouseButton = .left, clicks: Int64 = 1) {
+            let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: button)
+            event?.setIntegerValueField(.mouseEventClickState, value: clicks)
+            if let pressure { event?.setDoubleValueField(.mouseEventPressure, value: min(max(pressure, 0), 1)) }
+            event?.post(tap: .cghidEventTap)
+        }
+        // Quick presses in the same spot become double / triple clicks, so files open and words select.
+        // Pencil sends down / up, taps send click: both count.
+        func nextClickCount() -> Int64 {
+            var count: Int64 = 1
+            if let last = lastClick, Date().timeIntervalSince(last.time) < NSEvent.doubleClickInterval,
+               hypot(last.point.x - point.x, last.point.y - point.y) < 8 {
+                count = min(last.count + 1, 3)
+            }
+            lastClick = (Date(), point, count)
+            return count
+        }
+        let held = lastClick?.count ?? 1
+        switch phase {
+        case .move: post(.mouseMoved)
+        case .down: post(.leftMouseDown, clicks: nextClickCount())
+        case .drag: post(.leftMouseDragged, clicks: held)
+        case .up: post(.leftMouseUp, clicks: held)
+        case .rightClick:
+            post(.rightMouseDown, .right)
+            post(.rightMouseUp, .right)
+        case .click:
+            let count = nextClickCount()
+            post(.leftMouseDown, clicks: count)
+            post(.leftMouseUp, clicks: count)
+        }
+    }
+
+    private func postMediaKey(_ key: MediaKey) {
+        // NX_KEYTYPE_* values from IOKit/hidsystem/ev_keymap.h
+        let code: Int = switch key {
+        case .volumeUp: 0
+        case .volumeDown: 1
+        case .brightnessUp: 2
+        case .brightnessDown: 3
+        case .mute: 7
+        case .playPause: 16
+        case .next: 17
+        case .previous: 18
+        }
+        for down in [true, false] {
+            let data1 = (code << 16) | ((down ? 0xA : 0xB) << 8)
+            NSEvent.otherEvent(with: .systemDefined, location: .zero, modifierFlags: NSEvent.ModifierFlags(rawValue: down ? 0xA00 : 0xB00),
+                               timestamp: 0, windowNumber: 0, context: nil, subtype: 8, data1: data1, data2: -1)?
+                .cgEvent?.post(tap: .cghidEventTap)
+        }
+    }
+
+    // MARK: Apps
+
+    private func apps() -> [AppInfo] {
+        let running = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
+        var result: [String: AppInfo] = [:]
+        for app in running {
+            guard let id = app.bundleIdentifier else { continue }
+            result[id] = AppInfo(id: id, name: app.localizedName ?? id, running: true)
+        }
+        for folder in ["/Applications", "/System/Applications"] {
+            let urls = (try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: folder), includingPropertiesForKeys: nil)) ?? []
+            for url in urls where url.pathExtension == "app" {
+                guard let id = Bundle(url: url)?.bundleIdentifier, result[id] == nil else { continue }
+                result[id] = AppInfo(id: id, name: url.deletingPathExtension().lastPathComponent, running: false)
+            }
+        }
+        return result.values.sorted { ($0.running ? 0 : 1, $0.name.lowercased()) < ($1.running ? 0 : 1, $1.name.lowercased()) }
+    }
+
+    private func app(_ action: AppAction, _ bundleID: String) -> Reply {
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+        switch action {
+        case .launch:
+            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return .error("App not found") }
+            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        case .quit: running.forEach { $0.terminate() }
+        case .forceQuit: running.forEach { $0.forceTerminate() }
+        case .hide: running.forEach { $0.hide() }
+        case .activate: running.forEach { $0.activate() }
+        }
+        return running.isEmpty && action != .launch ? .error("App is not running") : .ok
+    }
+}
+
+private extension Array {
+    func chunked(_ size: Int) -> [[Element]] {
+        stride(from: 0, to: count, by: size).map { Array(self[$0..<Swift.min($0 + size, count)]) }
+    }
+}

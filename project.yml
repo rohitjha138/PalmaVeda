@@ -1,0 +1,61 @@
+# Generates PalmaVeda.xcodeproj with both apps:  brew install xcodegen && xcodegen
+name: PalmaVeda
+options:
+  bundleIdPrefix: io.github.rohitjha138
+  deploymentTarget: { iOS: "26.0", macOS: "14.0" }  # iOS 26 = iPhone 11 and newer
+packages:
+  SharedKit: { path: SharedKit }
+settings:
+  base:
+    DEVELOPMENT_TEAM: Z27DP8D3WG   # your Apple team; anyone else building this changes it to their own
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  PalmaVeda:
+    type: application
+    platform: iOS
+    sources: [PalmaVeda-iOS/Sources, PalmaVeda-iOS/Assets.xcassets]
+    dependencies: [{ package: SharedKit }]
+    scheme: {}
+    info:
+      path: PalmaVeda-iOS/Info.plist
+      properties:
+        CFBundleDisplayName: PalmaVeda
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSLocalNetworkUsageDescription: PalmaVeda finds and controls your Mac on this network.
+        NSBonjourServices: [_palmaveda._tcp]
+        NSFaceIDUsageDescription: PalmaVeda uses Face ID before it controls your Mac.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.rohitjha138.palmaveda
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1,2"  # iPhone and iPad
+        CODE_SIGN_STYLE: Automatic
+  PalmaVedaHost:
+    type: application
+    platform: macOS
+    sources: [PalmaVeda-macOS/Sources/PalmaVedaHost]
+    dependencies: [{ package: SharedKit }]
+    scheme: {}
+    entitlements:
+      path: PalmaVeda-macOS/Resources/PalmaVedaHost.entitlements
+      properties:
+        com.apple.security.automation.apple-events: true
+    info:
+      path: PalmaVeda-macOS/Resources/Info.plist
+      properties:
+        CFBundleDisplayName: PalmaVeda
+        LSUIElement: true
+        NSAppleEventsUsageDescription: PalmaVeda asks System Events to restart or shut down your Mac when you tell it to from your iPhone.
+        NSLocalNetworkUsageDescription: PalmaVeda listens for your paired iPhone on this network.
+        NSScreenCaptureUsageDescription: PalmaVeda shows your Mac screen on your paired iPhone while you mirror it.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.rohitjha138.palmaveda.host
+        PRODUCT_NAME: PalmaVeda
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_STYLE: Automatic

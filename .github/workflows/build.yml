@@ -1,0 +1,36 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: macos-26  # Xcode 26+ is needed for the iOS 26 minimum
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test SharedKit
+        run: ./scripts/test.sh
+      - name: Build Mac app and DMG
+        run: |
+          case "$GITHUB_REF" in refs/tags/v*) export VERSION="${GITHUB_REF_NAME#v}" ;; esac
+          ./scripts/build-mac.sh
+      - name: Build unsigned iOS IPA
+        run: brew install xcodegen && ./scripts/build-ios.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PalmaVeda
+          path: dist/PalmaVeda.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PalmaVeda-ipa
+          path: dist/PalmaVeda.ipa
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/PalmaVeda.dmg dist/PalmaVeda.ipa --generate-notes
+    permissions:
+      contents: write
