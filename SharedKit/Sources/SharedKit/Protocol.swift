@@ -46,6 +46,8 @@ public enum Command: Codable, Equatable, Sendable {
     case screen(Bool)       // start / stop mirroring for this connection
     case frameAck           // phone received a frame (no reply); the host keeps only a few in flight
     case keyframe           // phone lost its picture (for example after the app was in the background)
+    /// Wakes the screen and types the Mac's login password at the lock screen. Sent only after Face ID / Touch ID.
+    case unlock(password: String)
 }
 
 public struct MacStatus: Codable, Equatable, Sendable {

@@ -9,7 +9,7 @@ struct PairingView: View {
 
     var body: some View {
         VStack(spacing: 20) {
-            BlinkingEyesLogoView(mood: .scanning, size: 90)
+            PalmaVedaMark(mood: .scanning, size: 90)
             if let code = connection.pairingCode {
                 Text("Click Allow on your Mac").font(.title2.bold())
                 Text("Check that your Mac shows the same number:").foregroundStyle(.secondary)
@@ -28,12 +28,12 @@ struct PairingView: View {
                         Button { onPick(mac) } label: {
                             Label(mac.name, systemImage: "laptopcomputer").frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent).tint(.orange).controlSize(.large)
+                        .buttonStyle(.borderedProminent).tint(PalmaVedaMark.coral).controlSize(.large)
                         .disabled(connection.state != .idle)
                     }
                 }
             }
-            Text("ANANTA System").font(.caption2).foregroundStyle(.tertiary)
+            Text("ANANTA System™").font(.caption2).foregroundStyle(.tertiary)
         }
         .padding()
         .frame(maxWidth: 500)

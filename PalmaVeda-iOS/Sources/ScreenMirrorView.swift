@@ -6,11 +6,13 @@ import UIKit
 /// Full-screen live view of the Mac, used like an iPad app.
 /// Finger: tap = click, drag = scroll (with glide), press-and-hold then drag = select / move things,
 /// two-finger tap = right-click, pinch = zoom the picture, three-finger swipe = switch desktops / Mission Control.
-/// Apple Pencil: writes and draws exactly where it touches, with pressure; your palm is ignored while it's down.
+/// Apple Pencil: works like a finger. With Draw on, it writes and draws exactly where it touches, with pressure,
+/// and your palm is ignored while it's down.
 struct ScreenMirrorView: View {
     @ObservedObject var connection: ConnectionManager
     @Environment(\.dismiss) private var dismiss
     @State private var rightClickNext = false
+    @State private var drawMode = false
     @State private var text = ""
     @FocusState private var typing: Bool
 
@@ -19,7 +21,7 @@ struct ScreenMirrorView: View {
             GeometryReader { geo in
                 // The surface always exists, so the first keyframe has somewhere to go.
                 let rect = connection.screenSize.map { fitted($0, in: geo.size) } ?? CGRect(origin: .zero, size: geo.size)
-                MacScreen(connection: connection, rightClickNext: $rightClickNext)
+                MacScreen(connection: connection, rightClickNext: $rightClickNext, drawMode: drawMode)
                     .frame(width: rect.width, height: rect.height)
                     .position(x: rect.midX, y: rect.midY)
                     .accessibilityLabel("Mac screen")
@@ -27,16 +29,18 @@ struct ScreenMirrorView: View {
                     .overlay {
                         if connection.screenSize == nil {
                             VStack(spacing: 12) {
-                                BlinkingEyesLogoView(mood: .scanning, size: 64)
+                                PalmaVedaMark(mood: .scanning, size: 64)
                                 Text(connection.lastError ?? "Waiting for the Mac screen…").foregroundStyle(.secondary)
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(Color.black)
                             .allowsHitTesting(false)
                         } else if connection.status?.locked == true {
-                            Label("Your Mac is locked. Unlock it on the Mac to control it.", systemImage: "lock.fill")
-                                .padding().background(.ultraThinMaterial, in: Capsule())
-                                .allowsHitTesting(false)
+                            VStack(spacing: 10) {
+                                Label("Your Mac is locked.", systemImage: "lock.fill")
+                                UnlockMacButton(connection: connection)
+                            }
+                            .padding().background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
                         }
                     }
             }
@@ -58,6 +62,9 @@ struct ScreenMirrorView: View {
             Toggle(isOn: $rightClickNext) { Image(systemName: "cursorarrow.click.2") }
                 .toggleStyle(.button)
                 .accessibilityLabel("Right-click next tap")
+            Toggle(isOn: $drawMode) { Label("Draw", systemImage: "pencil.tip") }
+                .toggleStyle(.button)
+                .accessibilityLabel("Apple Pencil draws and selects")
             TextField("Type", text: $text)
                 .textFieldStyle(.roundedBorder)
                 .autocorrectionDisabled()
@@ -86,6 +93,7 @@ struct ScreenMirrorView: View {
 private struct MacScreen: UIViewRepresentable {
     let connection: ConnectionManager
     @Binding var rightClickNext: Bool
+    let drawMode: Bool
 
     func makeUIView(context: Context) -> MacScreenSurface {
         let surface = MacScreenSurface()
@@ -97,6 +105,7 @@ private struct MacScreen: UIViewRepresentable {
     func updateUIView(_ surface: MacScreenSurface, context: Context) {
         surface.macWidth = (connection.screenSize?.width ?? 2880) / 2  // Mac points; its screens are 2x
         surface.rightClickNext = rightClickNext
+        surface.drawMode = drawMode
         surface.onRightClickUsed = { rightClickNext = false }
         surface.onPencilTap = { rightClickNext.toggle() }
     }
@@ -112,6 +121,18 @@ final class MacScreenSurface: UIView, UIPencilInteractionDelegate, UIGestureReco
     var rightClickNext = false
     var onRightClickUsed: () -> Void = {}
     var onPencilTap: () -> Void = {}
+    /// Off: the Pencil taps, scrolls and holds like a finger. On: it presses and drags like a mouse, for drawing and selecting.
+    var drawMode = false {
+        didSet {
+            guard drawMode != oldValue else { return }
+            pencilDown = false
+            for recognizer in fingerRecognizers { recognizer.allowedTouchTypes = touchTypes }
+        }
+    }
+    private var fingerRecognizers: [UIGestureRecognizer] = []
+    private var touchTypes: [NSNumber] {
+        (drawMode ? [UITouch.TouchType.direct, .indirectPointer] : [.direct, .indirectPointer, .pencil]).map { NSNumber(value: $0.rawValue) }
+    }
     private var waitingForKeyframe = true
     private var pencilDown = false          // palm rejection: fingers are ignored while the Pencil writes
     private var pencilStrokeUsed = false    // the stroke was spent on a right-click
@@ -129,7 +150,6 @@ final class MacScreenSurface: UIView, UIPencilInteractionDelegate, UIGestureReco
         display.videoGravity = .resize  // SwiftUI already sizes this view to the screen's aspect ratio
         backgroundColor = .black
         isMultipleTouchEnabled = true
-        let fingers = [UITouch.TouchType.direct, .indirectPointer].map { NSNumber(value: $0.rawValue) }
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
         let twoFingerTap = UITapGestureRecognizer(target: self, action: #selector(twoFingerTapped))
@@ -138,7 +158,7 @@ final class MacScreenSurface: UIView, UIPencilInteractionDelegate, UIGestureReco
         scroll.maximumNumberOfTouches = 2
         scroll.allowedScrollTypesMask = .all  // trackpad / mouse wheel too
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(held))
-        hold.minimumPressDuration = 0.35
+        hold.minimumPressDuration = 0.5  // long enough that a slow start to a scroll doesn't select text
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched))
         var recognizers: [UIGestureRecognizer] = [tap, twoFingerTap, scroll, hold, pinch]
         for (direction, key) in [(UISwipeGestureRecognizer.Direction.left, UInt16(124)), (.right, 123), (.up, 126), (.down, 125)] {
@@ -148,8 +168,9 @@ final class MacScreenSurface: UIView, UIPencilInteractionDelegate, UIGestureReco
             swipe.name = String(key)
             recognizers.append(swipe)
         }
+        fingerRecognizers = recognizers
         for recognizer in recognizers {
-            recognizer.allowedTouchTypes = fingers
+            recognizer.allowedTouchTypes = touchTypes
             recognizer.delegate = self
             addGestureRecognizer(recognizer)
         }
@@ -312,7 +333,7 @@ final class MacScreenSurface: UIView, UIPencilInteractionDelegate, UIGestureReco
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let pencil = touches.first(where: { $0.type == .pencil }) else { return super.touchesBegan(touches, with: event) }
+        guard drawMode, let pencil = touches.first(where: { $0.type == .pencil }) else { return super.touchesBegan(touches, with: event) }
         stopGlide()
         pencilDown = true
         pencilStrokeUsed = rightClickNext
@@ -325,19 +346,19 @@ final class MacScreenSurface: UIView, UIPencilInteractionDelegate, UIGestureReco
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let pencil = touches.first(where: { $0.type == .pencil }) else { return super.touchesMoved(touches, with: event) }
+        guard drawMode, let pencil = touches.first(where: { $0.type == .pencil }) else { return super.touchesMoved(touches, with: event) }
         guard !pencilStrokeUsed else { return }
         for sample in event?.coalescedTouches(for: pencil) ?? [pencil] { pen(.drag, sample) }  // every point, for smooth lines
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let pencil = touches.first(where: { $0.type == .pencil }) else { return super.touchesEnded(touches, with: event) }
+        guard drawMode, let pencil = touches.first(where: { $0.type == .pencil }) else { return super.touchesEnded(touches, with: event) }
         if !pencilStrokeUsed { pen(.up, pencil) }
         pencilDown = false
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let pencil = touches.first(where: { $0.type == .pencil }) else { return super.touchesCancelled(touches, with: event) }
+        guard drawMode, let pencil = touches.first(where: { $0.type == .pencil }) else { return super.touchesCancelled(touches, with: event) }
         if !pencilStrokeUsed { pen(.up, pencil) }
         pencilDown = false
     }

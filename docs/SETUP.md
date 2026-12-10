@@ -69,33 +69,31 @@ tccutil reset Accessibility io.github.rohitjha138.palmaveda.host
 
 **Lock:** "Lock" turns the display off. It locks only if *Require password after screen saver begins or display is turned off* is set to *Immediately* (System Settings → Lock Screen).
 
-## 6. Remote mode
+## 6. Away from home (any network)
 
-1. Install Tailscale (or join your Headscale server) on the Mac and the iPhone, same account/tailnet.
-2. In the Mac menu, enter the Mac's Tailscale address (`100.x.y.z` or its MagicDNS name) **before** you click Pair.
-3. The phone learns the address on its next connection. When it can't find the Mac on the local network, it connects there.
+1. Install Tailscale (or join your Headscale server) on the Mac and on the iPhone or iPad, same account or tailnet.
+2. The Mac menu shows "ready through Tailscale" with its `100.x.y.z` address, found by itself.
+3. Open PalmaVeda once at home. The device learns the address, and from then on it connects there whenever it
+   can't find the Mac on the local network.
 
-The Mac must be awake. Lid closed works only in clamshell mode (power + external display). Use **Keep Mac awake** in the app.
+The Mac must be awake. A Mac that is asleep or switched off can't be reached by anything.
 
-## 7. Using PalmaVeda with the lid closed
-
-The Mac has to be **awake**, **showing a screen** and **unlocked** for mirroring to work. A closed MacBook
-is none of those by default: it goes to sleep, its Wi‑Fi switches off, and nothing can reach it.
+## 7. Lid closed and locked
 
 | Setup | Works? |
 |---|---|
-| Lid closed + power + external monitor (clamshell mode) | **Yes.** Fully supported by macOS |
-| Lid closed + power + HDMI "dummy plug" (about £5, pretends to be a monitor) | **Yes**, same as clamshell |
-| Lid closed + **Stay awake with lid closed** toggle in the PalmaVeda menu | Mac stays reachable (status, power, apps, typing). **Mirroring untested**: macOS may switch off the only display |
+| Lid closed + power + external monitor (clamshell mode) | Yes. Mirroring follows the monitor automatically |
+| Lid closed + **Stay awake with lid closed** on, no monitor | PalmaVeda adds a virtual screen (1440×1000 at 2x) while the lid is closed |
 | Lid closed, nothing else | No. The Mac is asleep |
 
 The toggle runs `pmset -a disablesleep 1` and asks for your admin password. Keep the Mac plugged in, and
 **turn it off before putting the Mac in a bag**: a closed Mac that never sleeps can overheat.
 
-**Locked screen:** closing the lid locks the Mac. macOS does not accept typed input from apps like PalmaVeda
-on the lock screen, so you can't type your password from the phone. The mirror view shows "Your Mac is
-locked" when that happens. If you need to unlock remotely, turn on **System Settings → General → Sharing →
-Screen Sharing** and use any VNC app on the iPhone or iPad; Apple's own Screen Sharing works at the lock screen.
+**Locked screen:** tap **Unlock Mac** on the iPhone or iPad. The first time, you enter your Mac's login password;
+it is saved only on that device and released only after Face ID, Touch ID or the passcode. PalmaVeda wakes the
+Mac's screen and types it at the lock screen. Press and hold the button to change the saved password.
+If macOS refuses typed input at the lock screen on your Mac, turn on **System Settings → General → Sharing →
+Screen Sharing** and use Apple's Screen Sharing for that moment.
 
 ## 8. Packaging
 

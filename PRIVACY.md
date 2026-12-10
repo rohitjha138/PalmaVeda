@@ -16,6 +16,9 @@ On iPhone and iPad:
 
 - Local Network, to find your Mac on the same Wi‑Fi.
 - Face ID, Touch ID or your passcode, to lock the app. iOS checks this; the app never sees your face or fingerprint.
+- Unlock Mac (optional): if you choose to save your Mac's login password, it is stored only in this device's
+  Keychain, is never backed up or synced, and is released only after Face ID, Touch ID or your passcode. It is sent
+  only to your Mac, end-to-end encrypted, and the Mac types it at the lock screen without storing it.
 
 On the Mac:
 

@@ -1,83 +1,90 @@
-# PalmaVeda
+<p align="center"><img src="PalmaVeda-iOS/Assets.xcassets/AppIcon.appiconset/AppIcon.png" width="140" alt="PalmaVeda palm mark"></p>
 
-Use your Mac from your iPhone or iPad. See its screen live, tap to click, type, skip a song, check the battery or
-restart it, without getting up. It works on the same Wi‑Fi with no internet at all, or from anywhere through your own
-Tailscale or Headscale network. There are no accounts, no cloud and no analytics. Made by ANANTA System.
+# PalmaVeda™
 
-## Getting it
+Your Mac, in your hand. Use your Mac from your iPhone or iPad: see its screen live and sharp, scroll and tap it
+like an iPad, write and draw on it with Apple Pencil, unlock it with Face ID, from the sofa or from anywhere.
+No accounts, no cloud, no analytics. Your devices only talk to each other. Made by ANANTA System™.
 
-Free and open source under the MIT licence. You build it with Xcode on your own Mac and put it on your own
-iPhone or iPad with a free Apple account. No App Store needed.
+## What it does
 
-### Install on your iPhone or iPad (about 10 minutes)
+- **Sharp live screen:** your Mac at its native resolution (up to 4K), hardware HEVC video at 30 fps.
+- **Touch it like an iPad:**
+  - Tap to click.
+  - Drag to scroll, with glide.
+  - Touch and hold, then drag, to select or move things.
+  - Two-finger tap to right-click.
+  - Pinch to zoom the picture.
+  - Three-finger swipes to switch desktops.
+- **Apple Pencil:**
+  - By default it scrolls and taps like a finger.
+  - Turn on **Draw** to write and draw with pressure, with palm rejection.
+  - Hover moves the pointer on iPads that support it.
+  - Double-tap or squeeze the Pencil for a right-click.
+- **Unlock your Mac from the iPad:** Face ID or Touch ID releases your Mac password, saved only on the iPad,
+  and PalmaVeda types it at the Mac's lock screen.
+- **Anywhere:**
+  - Same Wi-Fi, or peer-to-peer with no router at all.
+  - From any other network through Tailscale. The Mac finds its Tailscale address by itself.
+- **Lid closed:** keeps going on an external monitor, or on a virtual screen with no monitor attached.
+- **Control centre:**
+  - CPU, memory, battery and temperature.
+  - Sleep, restart, shut down and lock.
+  - Media and volume keys, typing and shortcuts.
+  - Launch and quit apps.
+- **Private by design:**
+  - End-to-end encryption: Ed25519, X25519, ChaCha20-Poly1305 with replay protection.
+  - Pairing needs a click on Allow on the Mac and a matching number on both screens.
+
+## Install it (about 10 minutes)
+
+PalmaVeda is free to install and use on your own devices. You build it with Xcode and a free Apple account.
 
 1. On your Mac, install Xcode from the App Store, then `brew install xcodegen`.
-2. Clone this repo and run `xcodegen` in it. In `project.yml`, set `DEVELOPMENT_TEAM` to your own team
-   first (Xcode → Settings → Accounts → add your Apple ID; the team ID is shown there), or pick your team in
-   Xcode's Signing & Capabilities tab.
-3. Start the Mac side: `cd PalmaVeda-macOS && swift run`. An eye appears in the menu bar. Allow Screen Recording
-   and Accessibility when it asks.
-4. Plug in your iPhone or iPad, open `PalmaVeda.xcodeproj`, pick your device at the top and press ▶︎.
-5. On the device: Settings → Privacy & Security → Developer Mode → on (it restarts), then
-   Settings → General → VPN & Device Management → trust your Apple ID.
-6. Open PalmaVeda, tap your Mac, click Allow on the Mac. Done.
+2. Download this repository and run `xcodegen` in it.
+3. Open `PalmaVeda.xcodeproj`. In Signing & Capabilities, pick your own team for both targets. Xcode →
+   Settings → Accounts lets you add your Apple ID. This is the only change the licence allows.
+4. Start the Mac app: `cd PalmaVeda-macOS && swift run`. A palm appears in the menu bar. Allow Screen
+   Recording and Accessibility when it asks.
+5. Plug in your iPhone or iPad, choose it at the top of Xcode and press ▶︎.
+6. On the device:
+   1. Turn on Developer Mode in Settings → Privacy & Security. The device restarts.
+   2. In Settings → General → VPN & Device Management, trust your Apple ID.
+7. Open PalmaVeda, tap your Mac, and click **Allow** on the Mac.
 
-With a free Apple account the app stops opening after 7 days; press ▶︎ in Xcode again to renew it.
+With a free Apple account the app stops opening after 7 days. Press ▶︎ in Xcode again to renew it.
 
-| Folder | What it is |
-|---|---|
-| `SharedKit/` | Swift package: wire protocol, end-to-end encryption, connection logic, `BlinkingEyesLogoView` |
-| `PalmaVeda-macOS/` | Menu-bar host app (`MacCommandExecutor`, Allow prompt) |
-| `PalmaVeda-iOS/` | iPhone / iPad controller (`ControllerDashboardView`, `ScreenMirrorView`, Face ID gate, Mac picker) |
-| `docs/` | [Architecture & protocol](docs/ARCHITECTURE.md) · [Setup, permissions & packaging](docs/SETUP.md) |
-| `scripts/` | `build-mac.sh` (.app + .dmg), `build-ios.sh` (unsigned .ipa), `render-icon.sh` |
+**Away from home:** install [Tailscale](https://tailscale.com) on the Mac and on the iPhone or iPad, signed in
+to the same account. PalmaVeda then reconnects on its own from any network. If the Mac is asleep or switched off,
+nothing can reach it. Use *Stay awake with lid closed* in the Mac menu, and keep the Mac plugged in.
 
 ## Supported devices
 
 | Device | Supported |
 |---|---|
 | iPhone | iPhone 11 and newer, including iPhone SE (2nd gen and later), on iOS 26+ |
-| iPad | M-series only: iPad Pro and iPad Air with M1, M2, M3, M4, M5 (and later), on iPadOS 26+ |
+| iPad | M-series only: iPad Pro and iPad Air with M1 or later, on iPadOS 26+ |
 | Mac | Any Mac on macOS 14 Sonoma or later |
 
-Other iPads can install the app but it shows a "needs an M1 iPad" screen.
+## How it's built
 
-## Quick start
+| Folder | What it is |
+|---|---|
+| `SharedKit/` | Swift package: wire protocol, end-to-end encryption, HEVC video, connection logic, the palm mark |
+| `PalmaVeda-macOS/` | Menu-bar app on the Mac: screen capture, input, Allow prompt, virtual screen |
+| `PalmaVeda-iOS/` | iPhone and iPad app: dashboard, live screen with touch and Pencil, Face ID, Mac picker |
+| `docs/` | [Architecture & protocol](docs/ARCHITECTURE.md) · [Setup & permissions](docs/SETUP.md) |
 
-```bash
-./scripts/test.sh                   # crypto + real loopback test
-cd PalmaVeda-macOS && swift run      # host appears in the menu bar
-brew install xcodegen && xcodegen   # then open PalmaVeda.xcodeproj and run the PalmaVeda scheme on your iPhone
-```
-
-## What works today
-
-- Tap your Mac, check the matching number, click Allow on the Mac. After that it reconnects by itself every time.
-- End-to-end encryption: Ed25519 identities, Curve25519 key agreement, ChaCha20‑Poly1305 with replay protection
-- Bonjour + peer-to-peer Wi‑Fi (AWDL) discovery, automatic fallback to a Tailscale address, reconnect on network change
-- Sharp screen mirroring: native resolution (up to 4K) as hardware HEVC video at 30 fps
-- Touch it like an iPad: tap to click, drag to scroll with glide, touch and hold then drag to select or move,
-  two-finger tap to right-click, pinch to zoom the picture, three-finger swipes to switch desktops
-- Apple Pencil: write and draw with pressure, palm rejection, hover moves the pointer on iPads that support it,
-  double-tap or squeeze for right-click
-- Lid closed: keeps going on an external monitor, or on a virtual screen with no monitor attached
-- Telemetry: CPU, memory, battery, thermal state, Wi‑Fi name
-- Sleep, restart, shut down, lock, keep awake
-- Trackpad, typing, shortcut keys, media and volume keys
-- List, launch, quit, force-quit, hide and focus apps
-- Face ID to open the app, and again for restart, shut down and force quit
-
-## Planned (not built yet)
-
-File browser and transfer, clipboard sync, remote terminal, custom
-ANANTA Shortcuts, Wake-on-LAN. See [ARCHITECTURE.md](docs/ARCHITECTURE.md#roadmap) for how each fits the protocol.
+`./scripts/test.sh` runs the encryption, video and real-network tests.
 
 ## Privacy
 
-PalmaVeda collects nothing. Your two devices talk only to each other. See [PRIVACY.md](PRIVACY.md).
+PalmaVeda collects nothing. See [PRIVACY.md](PRIVACY.md).
 
-## Licence and names
+## Licence and trademarks
 
-The code is MIT licensed ([LICENSE](LICENSE)). The PalmaVeda name, the ANANTA System name and the logo are not;
-if you ship your own build, give it your own name and icon. See [TRADEMARK.md](TRADEMARK.md).
-Putting a build on the App Store: [docs/APP_STORE.md](docs/APP_STORE.md).
+© 2026 Rohit Jha, trading as ANANTA System. All rights reserved.
+
+You may build PalmaVeda unchanged and use it on your own devices. You may not change it, redistribute it or use
+it in another product. See [LICENSE](LICENSE). PalmaVeda™, ANANTA System™ and the palm mark are trademarks of
+Rohit Jha. See [TRADEMARK.md](TRADEMARK.md).

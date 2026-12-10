@@ -49,6 +49,7 @@ final class AppModel: ObservableObject {
     func forget() {
         connection.stop()
         Keychain.delete("mac")
+        MacPassword.delete()
         mac = nil
     }
 
@@ -92,7 +93,7 @@ struct RootView: View {
         Group {
             if !DeviceSupport.isSupported {
                 VStack(spacing: 20) {
-                    BlinkingEyesLogoView(mood: .asleep, size: 120)
+                    PalmaVedaMark(mood: .asleep, size: 120)
                     Text("PalmaVeda needs an iPad with an M1 chip or newer.").font(.title3.bold()).multilineTextAlignment(.center)
                     Text("It works on iPhone 11 and newer, and on iPad Pro and iPad Air with M1, M2, M3, M4 or M5.")
                         .multilineTextAlignment(.center).foregroundStyle(.secondary)
@@ -100,8 +101,8 @@ struct RootView: View {
                 .padding()
             } else if !model.unlocked {
                 VStack(spacing: 24) {
-                    BlinkingEyesLogoView(mood: .asleep, size: 140)
-                    Button(Self.unlockLabel) { Task { await model.unlock() } }.buttonStyle(.borderedProminent).tint(.orange)
+                    PalmaVedaMark(mood: .asleep, size: 140)
+                    Button(Self.unlockLabel) { Task { await model.unlock() } }.buttonStyle(.borderedProminent).tint(PalmaVedaMark.coral)
                     if let error = model.error { Text(error).font(.footnote).foregroundStyle(.red) }
                 }
                 .task { await model.unlock() }

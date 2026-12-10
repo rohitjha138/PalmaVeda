@@ -18,10 +18,11 @@ struct ControllerDashboardView: View {
                 VStack(spacing: 16) {
                     header
                     if isConnected {
+                        if connection.status?.locked == true { UnlockMacButton(connection: connection).controlSize(.large) }
                         Button { mirroring = true } label: {
                             Label("Mirror & control screen", systemImage: "display").frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent).tint(.orange).controlSize(.large)
+                        .buttonStyle(.borderedProminent).tint(PalmaVedaMark.coral).controlSize(.large)
                         telemetry
                         power
                         media
@@ -29,11 +30,11 @@ struct ControllerDashboardView: View {
                         keyboard
                         apps
                     }
-                    Text("PalmaVeda · ANANTA System").font(.caption2).foregroundStyle(.tertiary)
+                    Text("PalmaVeda™ · ANANTA System™").font(.caption2).foregroundStyle(.tertiary)
                 }
                 .padding()
             }
-            .background(LinearGradient(colors: [Color(white: 0.08), .black], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+            .background(LinearGradient(colors: [PalmaVedaMark.indigo, PalmaVedaMark.navy, .black], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
             .navigationTitle("PalmaVeda")
             .toolbar {
                 Menu {
@@ -54,7 +55,7 @@ struct ControllerDashboardView: View {
     // MARK: Sections
 
     private var header: some View {
-        let (mood, label): (BlinkingEyesLogoView.Mood, String) = switch connection.state {
+        let (mood, label): (PalmaVedaMark.Mood, String) = switch connection.state {
         case .connected(let route): (.awake, route == .local ? "Connected · Local" : "Connected · Remote")
         case .connecting(let route): (.scanning, route == .local ? "Connecting on this network…" : "Connecting remotely…")
         case .discovering: (.scanning, "Looking for your Mac…")
@@ -63,7 +64,7 @@ struct ControllerDashboardView: View {
         }
         return card {
             HStack(spacing: 16) {
-                BlinkingEyesLogoView(mood: mood, size: 64)
+                PalmaVedaMark(mood: mood, size: 64)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(label).font(.headline)
                     if let error = connection.lastError { Text(error).font(.caption).foregroundStyle(.orange) }
@@ -86,7 +87,7 @@ struct ControllerDashboardView: View {
                         }
                     }
                 }
-                .tint(.orange)
+                .tint(PalmaVedaMark.coral)
                 HStack {
                     Label(s.thermal.capitalized, systemImage: "thermometer.medium")
                     Spacer()

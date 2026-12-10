@@ -2,6 +2,7 @@ import AppKit
 import CoreWLAN
 import Foundation
 import IOKit.ps
+import IOKit.pwr_mgt
 import SharedKit
 
 /// Runs commands that already passed decryption and authentication. Typed commands only: no raw shell.
@@ -9,7 +10,7 @@ final class MacCommandExecutor {
     private var keepAwake: NSObjectProtocol?
     private var lastTicks: (busy: UInt64, total: UInt64)?
     private var lastClick: (time: Date, point: CGPoint, count: Int64)?
-    private var gliding = false  // a momentum scroll is under way
+    private var scrollRemainder = CGPoint.zero
 
     func run(_ command: Command) -> Reply {
         switch command {
@@ -79,6 +80,8 @@ final class MacCommandExecutor {
             return needsAccessibility { pointer(phase, x, y) }
         case .pen(let phase, let x, let y, let pressure):
             return needsAccessibility { pointer(phase, x, y, pressure: pressure) }
+        case .unlock(let password):
+            return needsAccessibility { unlock(password) }
         case .smoothScroll(let dx, let dy, let phase):
             return needsAccessibility { smoothScroll(dx, dy, phase) }
         case .screen, .frameAck, .keyframe:
@@ -113,7 +116,7 @@ final class MacCommandExecutor {
         return MacStatus(cpu: cpuLoad(), memory: memoryUsed(), battery: battery, charging: charging, thermal: thermal,
                          ssid: CWWiFiClient.shared().interface()?.ssid(), keepingAwake: keepAwake != nil,
                          locked: (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false,
-                         remoteHost: UserDefaults.standard.string(forKey: "remoteHost").flatMap { $0.isEmpty ? nil : $0 })
+                         remoteHost: UserDefaults.standard.string(forKey: "remoteHost").flatMap { $0.isEmpty ? nil : $0 } ?? Self.tailscaleAddress())
     }
 
     /// Load since the previous call; the first call reports load since boot.
@@ -182,26 +185,42 @@ final class MacCommandExecutor {
     private func cursor() -> CGPoint { CGEvent(source: nil)?.location ?? .zero }
 
     /// Absolute pointer events for mirroring; x and y are 0...1 across the main display.
-    /// Scroll events shaped like a trackpad's: continuous, with gesture and momentum phases.
+    /// Moves the content the way the finger moved. Plain pixel wheel events: most Mac apps ignore synthetic
+    /// trackpad-phase events (tested in TextEdit), and macOS flips these by the user's natural-scrolling setting.
     private func smoothScroll(_ dx: Double, _ dy: Double, _ phase: ScrollPhase) {
-        guard let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
-                                  wheel1: Int32(dy.rounded()), wheel2: Int32(dx.rounded()), wheel3: 0) else { return }
-        event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
-        event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: dy)
-        event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: dx)
-        // CGScrollPhase: 1 began, 2 changed, 4 ended. CGMomentumScrollPhase: 1 begin, 2 continue, 3 end.
-        switch phase {
-        case .began: event.setIntegerValueField(.scrollWheelEventScrollPhase, value: 1)
-        case .changed: event.setIntegerValueField(.scrollWheelEventScrollPhase, value: 2)
-        case .ended: event.setIntegerValueField(.scrollWheelEventScrollPhase, value: 4)
-        case .momentum:
-            event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: gliding ? 2 : 1)
-            gliding = true
-        case .momentumEnded:
-            event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: 3)
-            gliding = false
+        let natural = UserDefaults.standard.object(forKey: "com.apple.swipescrolldirection") as? Bool ?? true
+        let sign: Double = natural ? -1 : 1
+        scrollRemainder.x += dx * sign
+        scrollRemainder.y += dy * sign
+        let x = scrollRemainder.x.rounded(.towardZero), y = scrollRemainder.y.rounded(.towardZero)
+        scrollRemainder = CGPoint(x: scrollRemainder.x - x, y: scrollRemainder.y - y)  // keep fractions for smooth slow drags
+        guard x != 0 || y != 0 else { return }
+        CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: Int32(y), wheel2: Int32(x), wheel3: 0)?
+            .post(tap: .cghidEventTap)
+    }
+
+    /// Wakes the display, then types the password into the lock screen and presses Return.
+    /// Never stored or logged on the Mac.
+    private func unlock(_ password: String) {
+        var activity: IOPMAssertionID = 0
+        IOPMAssertionDeclareUserActivity("PalmaVeda unlock" as CFString, kIOPMUserActiveLocal, &activity)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            for key in [UInt16(56)] {  // Shift wakes the password field without typing a character
+                for down in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: down)?.post(tap: .cghidEventTap) }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                for character in password.utf16 {
+                    for down in [true, false] {
+                        let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down)
+                        event?.keyboardSetUnicodeString(stringLength: 1, unicodeString: [character])
+                        event?.post(tap: .cghidEventTap)
+                    }
+                    usleep(15_000)
+                }
+                for down in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: down)?.post(tap: .cghidEventTap) }
+                IOPMAssertionRelease(activity)
+            }
         }
-        event.post(tap: .cghidEventTap)
     }
 
     private func pointer(_ phase: PointerPhase, _ x: Double, _ y: Double, pressure: Double? = nil) {
@@ -298,5 +317,21 @@ final class MacCommandExecutor {
 private extension Array {
     func chunked(_ size: Int) -> [[Element]] {
         stride(from: 0, to: count, by: size).map { Array(self[$0..<Swift.min($0 + size, count)]) }
+    }
+}
+
+extension MacCommandExecutor {
+    /// This Mac's Tailscale address (100.64.0.0/10), found by itself so nobody has to type it.
+    static func tailscaleAddress() -> String? {
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0, let first = list else { return nil }
+        defer { freeifaddrs(list) }
+        for entry in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            guard let address = entry.pointee.ifa_addr, address.pointee.sa_family == UInt8(AF_INET) else { continue }
+            let ip = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { UInt32(bigEndian: $0.pointee.sin_addr.s_addr) }
+            guard ip >> 22 == (100 << 2 | 1) else { continue }  // 100.64.0.0/10
+            return "\(ip >> 24).\(ip >> 16 & 255).\(ip >> 8 & 255).\(ip & 255)"
+        }
+        return nil
     }
 }

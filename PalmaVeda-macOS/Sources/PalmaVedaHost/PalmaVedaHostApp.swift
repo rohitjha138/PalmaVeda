@@ -7,7 +7,7 @@ struct PalmaVedaHostApp: App {
     @StateObject private var host = HostModel()
 
     var body: some Scene {
-        MenuBarExtra("PalmaVeda", systemImage: host.connections > 0 ? "eye.fill" : "eye") {
+        MenuBarExtra("PalmaVeda", systemImage: host.connections > 0 ? "hand.raised.fill" : "hand.raised") {
             MenuView().environmentObject(host)
         }
         .menuBarExtraStyle(.window)
@@ -109,7 +109,7 @@ struct MenuView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                BlinkingEyesLogoView(mood: host.connections > 0 ? .awake : .asleep, size: 44)
+                PalmaVedaMark(mood: host.connections > 0 ? .awake : .asleep, size: 44)
                 VStack(alignment: .leading) {
                     Text("PalmaVeda").font(.headline)
                     Text(host.connections > 0 ? "iPhone connected" : host.port.map { "Listening on port \($0)" } ?? "Starting…")
@@ -134,8 +134,12 @@ struct MenuView: View {
             Text("To pair, open PalmaVeda on your iPhone or iPad on the same Wi‑Fi and tap this Mac.")
                 .font(.caption).foregroundStyle(.secondary)
 
-            TextField("Tailscale address, for use away from home (optional)", text: $host.remoteHost)
-                .textFieldStyle(.roundedBorder)
+            if let found = MacCommandExecutor.tailscaleAddress(), host.remoteHost.isEmpty {
+                Text("Away from home: ready through Tailscale (\(found)).").font(.caption).foregroundStyle(.green)
+            } else if host.remoteHost.isEmpty {
+                Text("To use it away from home, install Tailscale on this Mac and your iPhone or iPad, signed in to the same account.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
 
             Toggle("Stay awake with lid closed", isOn: Binding(get: { lidAwake }, set: {
                 host.setLidSleepDisabled($0)
@@ -154,7 +158,7 @@ struct MenuView: View {
                 Spacer()
                 Button("Quit") { NSApp.terminate(nil) }
             }
-            Text("ANANTA System").font(.caption2).foregroundStyle(.tertiary)
+            Text("ANANTA System™").font(.caption2).foregroundStyle(.tertiary)
         }
         .padding()
         .frame(width: 280)

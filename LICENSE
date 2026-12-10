@@ -1,21 +1,31 @@
-MIT License
+PalmaVeda Licence (use only, no changes)
 
-Copyright (c) 2026 ANANTA System
+Copyright (c) 2026 Rohit Jha, trading as ANANTA System. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+The source code is published so people can see how PalmaVeda works and install it on their own devices.
+It is not open source.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+You MAY:
+  1. Read the source code.
+  2. Build it without changes and install it on iPhones, iPads and Macs that you own or control,
+     for your own personal, non-commercial use. Setting your own Apple signing team (DEVELOPMENT_TEAM
+     and code signing settings) to make that build is allowed and does not count as a change.
+  3. Fork this repository on GitHub, as the GitHub Terms of Service allow, only to do the above.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+You MAY NOT, without written permission from the copyright holder:
+  1. Change, adapt, translate or build on the code, or make any derivative work of it.
+  2. Copy, publish, share, sell, sublicense or distribute the code or any build of it, changed or not,
+     including through any app store, website or file share.
+  3. Use it, or any part of it, in another product or service, or for any commercial purpose.
+  4. Remove or alter this licence, the copyright notice, or any trademark notice.
+  5. Use the PalmaVeda or ANANTA System names, the PalmaVeda palm mark or the app icon (see TRADEMARK.md).
+
+Earlier versions: copies of this repository taken up to and including commit 7fe2f1f were published
+under the MIT Licence, and those copies stay under it. Everything after that commit is under this licence.
+
+No warranty: the software is provided "as is", without warranty of any kind. The copyright holder is not
+liable for any claim, damage or other liability arising from its use.
+
+Any breach ends your permission to use the software. This licence is governed by the laws of England and Wales.
+
+For permission to do anything not allowed above, open an issue on the repository.

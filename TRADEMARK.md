@@ -1,11 +1,13 @@
-# Names and logo
+# Trademarks
 
-The code in this repository is MIT licensed. The names and artwork are not.
+PalmaVeda™, ANANTA System™ and the PalmaVeda palm mark (five coloured fingers above a round palm, in saffron,
+coral and violet on deep navy) are trademarks of Rohit Jha, trading as ANANTA System. They identify the
+official apps made by ANANTA System. All rights are reserved.
 
-PalmaVeda™, ANANTA System™, the blinking-eyes logo and the app icon identify the official apps
-made by ANANTA System. The MIT licence does not give you the right to use them.
+The ™ symbol marks a claimed trademark. These marks are not yet registered.
 
-You can fork, change and ship this code, including in paid apps. If you publish your own build, give it a
-different name and a different icon, and don't suggest it is the official PalmaVeda app or endorsed by ANANTA System.
+You may not use these names, the mark, the app icon or anything confusingly similar for your own app,
+product, service, domain or account, and you may not suggest that something is made, approved or endorsed
+by PalmaVeda or ANANTA System when it is not.
 
-Saying that your project is "based on PalmaVeda" with a link back here is fine.
+Writing about PalmaVeda by name, in a review or an article with a link to this repository, is fine.
