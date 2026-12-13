@@ -89,8 +89,8 @@ PalmaVeda collects nothing. See [PRIVACY.md](PRIVACY.md).
 
 ## Licence and trademarks
 
-© 2026 Rohit Jha, trading as ANANTA System. All rights reserved.
+© 2026 ANANTA System. All rights reserved.
 
 You may build PalmaVeda unchanged and use it on your own devices. You may not change it, redistribute it or use
 it in another product. See [LICENSE](LICENSE). PalmaVeda™, ANANTA System™ and the palm mark are trademarks of
-Rohit Jha. See [TRADEMARK.md](TRADEMARK.md).
+ANANTA System. See [TRADEMARK.md](TRADEMARK.md).
