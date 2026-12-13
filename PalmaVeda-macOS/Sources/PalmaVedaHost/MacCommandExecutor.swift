@@ -87,6 +87,12 @@ final class MacCommandExecutor {
             return needsAccessibility { unlock(password) }
         case .smoothScroll(let dx, let dy, let phase):
             return needsAccessibility { smoothScroll(dx, dy, phase) }
+        case .screenSize(let level):
+            DisplaySize.set(level)
+            return .ok
+        case .screen(false):
+            DisplaySize.set(0)  // mirroring stopped: the Mac goes back to its own size
+            return .ok
         case .screen, .frameAck, .keyframe:
             return .ok  // handled by HostServer
         case .listApps:

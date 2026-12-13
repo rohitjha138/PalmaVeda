@@ -41,7 +41,10 @@ final class HostModel: ObservableObject {
                 self?.trustedCount = keys.count
             }
             server.onPairingRequest = { device, code, decide in decide(Self.askToAllow(device, code)) }
-            server.onConnectionsChange = { [weak self] in self?.connections = $0 }
+            server.onConnectionsChange = { [weak self] in
+                self?.connections = $0
+                if $0 == 0 { DisplaySize.set(0) }
+            }
             server.onReady = { [weak self] in self?.port = $0 }
             server.onError = { [weak self] in self?.error = $0 }
             let streamer = streamer

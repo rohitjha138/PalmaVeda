@@ -14,6 +14,8 @@ struct ScreenMirrorView: View {
     @State private var rightClickNext = false
     @State private var drawMode = false
     @State private var text = ""
+    /// How big the Mac's windows and text are while mirroring; remembered for next time.
+    @AppStorage("macScreenSize") private var screenSize = 1
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -47,7 +49,10 @@ struct ScreenMirrorView: View {
             controls
         }
         .background(Color.black.ignoresSafeArea())
-        .onAppear { connection.mirroring = true }
+        .onAppear {
+            connection.mirroring = true
+            connection.send(.screenSize(level: screenSize))
+        }
         .onReceive(Timer.publish(every: 3, on: .main, in: .common).autoconnect()) { _ in connection.send(.status) }
         .onDisappear {
             connection.mirroring = false
@@ -59,6 +64,11 @@ struct ScreenMirrorView: View {
         HStack(spacing: 14) {
             Button { dismiss() } label: { Image(systemName: "xmark") }
                 .accessibilityLabel("Close")
+
+            Button { setSize(screenSize - 1) } label: { Image(systemName: "minus.magnifyingglass") }
+                .accessibilityLabel("Smaller Mac screen, more space")
+            Button { setSize(screenSize + 1) } label: { Image(systemName: "plus.magnifyingglass") }
+                .accessibilityLabel("Bigger Mac screen, easier to touch")
             Toggle(isOn: $rightClickNext) { Image(systemName: "cursorarrow.click.2") }
                 .toggleStyle(.button)
                 .accessibilityLabel("Right-click next tap")
@@ -78,8 +88,16 @@ struct ScreenMirrorView: View {
                 .accessibilityLabel("Return")
             Button { connection.send(.key(code: 53, modifiers: [])) } label: { Text("esc") }
         }
+        .font(.title2)
+        .buttonStyle(.bordered)
+        .controlSize(.large)  // at least 44 pt to touch, growing with the button size
         .padding(10)
         .background(.ultraThinMaterial)
+    }
+
+    private func setSize(_ level: Int) {
+        screenSize = min(max(level, -2), 4)
+        connection.send(.screenSize(level: screenSize))
     }
 
     /// The largest rect with the screen's aspect ratio that fits, centred.

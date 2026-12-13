@@ -6,6 +6,9 @@ Your Mac, in your hand. Use your Mac from your iPhone or iPad: see its screen li
 like an iPad, write and draw on it with Apple Pencil, unlock it with Face ID, from the sofa or from anywhere.
 No accounts, no cloud, no analytics. Your devices only talk to each other. Made by ANANTA System™.
 
+<p align="center"><a href="docs/media/palmaveda-promo.mp4"><img src="docs/media/preview.png" alt="PalmaVeda: scroll, grab tabs, write with Apple Pencil, unlock with Face ID"></a><br>
+<sub>▶︎ <a href="docs/media/palmaveda-promo.mp4">Watch the 24-second video</a></sub></p>
+
 ## What it does
 
 - **Sharp live screen:** your Mac at its native resolution (up to 4K), hardware HEVC video at 30 fps.
@@ -16,6 +19,8 @@ No accounts, no cloud, no analytics. Your devices only talk to each other. Made 
   - Touch and hold, then drag, to select or move things.
   - Two-finger tap to right-click.
   - Pinch to zoom the picture.
+  - Make the Mac's windows and text bigger or smaller with the magnifier buttons, so everything is easy to touch.
+    Your Mac goes back to its own size when you stop mirroring.
   - Three-finger swipes to switch desktops.
 - **Apple Pencil:**
   - By default it scrolls and taps like a finger.

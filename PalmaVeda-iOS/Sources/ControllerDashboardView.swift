@@ -59,7 +59,7 @@ struct ControllerDashboardView: View {
         case .connected(let route): (.awake, route == .local ? "Connected · Local" : "Connected · Remote")
         case .connecting(let route): (.scanning, route == .local ? "Connecting on this network…" : "Connecting remotely…")
         case .discovering: (.scanning, "Looking for your Mac…")
-        case .waiting: (.asleep, "Mac unreachable. Retrying…")
+        case .waiting: (.asleep, "Mac asleep or out of reach. Retrying… For use with the lid closed, keep the Mac plugged in and turn on Stay awake with lid closed in its PalmaVeda menu.")
         case .idle: (.asleep, "Not connected")
         }
         return card {
